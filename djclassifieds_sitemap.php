@@ -11,6 +11,7 @@ use Joomla\CMS\Factory;
 use Joomla\CMS\Router\Route;
 use Joomla\CMS\Uri\Uri;
 use Joomla\CMS\Log\Log;
+use Joomla\CMS\Component\ComponentHelper;
 
 class PlgJlsitemapDjclassifieds_sitemap extends CMSPlugin
 {
@@ -23,6 +24,20 @@ class PlgJlsitemapDjclassifieds_sitemap extends CMSPlugin
      */
     public function onJLSitemapBuild(&$sitemap, $params)
     {
+        $enableLogging = $this->params->get('enable_logging', 0);
+
+        if ($enableLogging) {
+            Log::add('DJ-Classifieds Sitemap plugin execution started.', Log::INFO, 'plg_jlsitemap_djclassifieds');
+        }
+
+        // Check if DJ-Classifieds component is enabled
+        if (!ComponentHelper::isEnabled('com_djclassifieds')) {
+            if ($enableLogging) {
+                Log::add('DJ-Classifieds component is not enabled.', Log::WARNING, 'plg_jlsitemap_djclassifieds');
+            }
+            return;
+        }
+
         try {
             $db = Factory::getDbo();
 
@@ -32,7 +47,6 @@ class PlgJlsitemapDjclassifieds_sitemap extends CMSPlugin
             $orderItems = $this->params->get('order_items', 'date_start DESC');
             $catInclude = $this->params->get('category_include', '');
             $catExclude = $this->params->get('category_exclude', '');
-            $enableLogging = $this->params->get('enable_logging', 0);
             $catPriority = $this->params->get('cat_priority', '0.5');
             $catChangefreq = $this->params->get('cat_changefreq', 'weekly');
             $itemPriority = $this->params->get('link_priority', '0.5');
@@ -58,6 +72,16 @@ class PlgJlsitemapDjclassifieds_sitemap extends CMSPlugin
             $db->setQuery($query);
             $categories = $db->loadObjectList();
 
+            if ($db->getErrorNum()) {
+                if ($enableLogging) {
+                    Log::add('Database error fetching categories: ' . $db->getErrorMsg(), Log::ERROR, 'plg_jlsitemap_djclassifieds');
+                }
+            }
+
+            if ($enableLogging) {
+                Log::add(count($categories) . ' categories found.', Log::INFO, 'plg_jlsitemap_djclassifieds');
+            }
+
             foreach ($categories as $cat) {
                 $url = Route::_('index.php?option=com_djclassifieds&view=items&cid=' . (int)$cat->id . ':' . $cat->alias, false);
                 $sitemap->addItem([
@@ -73,6 +97,10 @@ class PlgJlsitemapDjclassifieds_sitemap extends CMSPlugin
             }
 
             if ($includeProducts) {
+                if ($enableLogging) {
+                    Log::add('Fetching items.', Log::INFO, 'plg_jlsitemap_djclassifieds');
+                }
+
                 // === Items ===
                 $query = $db->getQuery(true)
                     ->select('id, name, alias, date_start, date_end, published')
@@ -94,7 +122,25 @@ class PlgJlsitemapDjclassifieds_sitemap extends CMSPlugin
                     $db->setQuery($query);
                 }
 
+                if ($enableLogging) {
+                    Log::add('Item query: ' . $query, Log::INFO, 'plg_jlsitemap_djclassifieds');
+                }
+
                 $items = $db->loadObjectList();
+
+                if ($db->getErrorNum()) {
+                    if ($enableLogging) {
+                        Log::add('Database error fetching items: ' . $db->getErrorMsg(), Log::ERROR, 'plg_jlsitemap_djclassifieds');
+                    }
+                }
+
+                if ($enableLogging) {
+                    Log::add(count($items) . ' items found.', Log::INFO, 'plg_jlsitemap_djclassifieds');
+                }
+
+                if (empty($items) && $enableLogging) {
+                    Log::add('No items found to add to the sitemap.', Log::INFO, 'plg_jlsitemap_djclassifieds');
+                }
 
                 foreach ($items as $item) {
                     $url = Route::_('index.php?option=com_djclassifieds&view=item&id=' . (int)$item->id . ':' . $item->alias, false);
